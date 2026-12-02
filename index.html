@@ -220,6 +220,14 @@ body[data-tab="evo"] .btn.pri,body[data-tab="sim"] .btn.pri{color:#101A26}
 .sgrow .vals{display:grid;gap:2px;min-width:0}
 .sgcode{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 .sgcode[hidden]{display:none}
+.sgc.dl{border-left-color:var(--bad);background:transparent;border-style:dashed}
+.mpick{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:8px 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);text-align:left}
+.mpick .mpt{flex:1;min-width:0;display:grid;gap:3px}.mpick b{font:700 16px/1.2 var(--text);overflow-wrap:anywhere}
+.mpick svg{flex:none;color:var(--muted)}
+.mlist{display:grid;gap:8px}
+.mrow{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:10px 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);text-align:left}
+.mrow.on{border-color:var(--accent);background:var(--accent-soft)}
+.mrt{flex:1;min-width:0;display:grid;gap:3px}.mrt b{font:700 15.5px/1.2 var(--text);overflow-wrap:anywhere}.mrt small{color:var(--muted);font-size:12.5px}
 .srow{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.srow:first-child{border-top:0;padding-top:2px}
 .snd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}.snd b{font:800 18px/1 var(--display);color:var(--text)}
 .aviso{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--warn);border-radius:20px;padding:14px;text-align:left;display:grid;gap:6px;min-height:104px}
@@ -561,7 +569,19 @@ var MOD_NAMES=['Introdução à Medicina','Processos Biológicos','Metabolismo']
 
 function uid(){return 'i'+Math.random().toString(36).slice(2,9)}
 function blanks(n){var a=[];for(var i=0;i<n;i++)a.push(null);return a}
-function newModule(name,nTut,nLmf){return{id:uid(),name:name,ch:1,tut:{prova:null,form:blanks(nTut||4)},lmf:{prova:null,form:blanks(nLmf||4)}}}
+function newModule(name,nTut,nLmf,ch){return{id:uid(),name:name,ch:ch||1,tut:{prova:null,form:blanks(nTut||4)},lmf:{prova:null,form:blanks(nLmf||4)}}}
+function newAv3(name,ch,sid){return{id:uid(),sid:sid||'',kind:'av3',name:name,ch:ch||1,av:[null,null,null]}}
+function isAv3(m){return m&&m.kind==='av3'}
+var STD_AV=[['Habilidades Clínicas Médicas',165,'hcm'],['Pesquisa Científica em Medicina',45,'pcm'],['Humanidades Médicas',45,'hum'],['Introdução a Serviço, Ensino, Comunidade e Gestão',90,'iesc']];
+var STD_P2=[['Homeostasia 1','h1'],['Homeostasia 2','h2'],['Mecanismos de Agressão e Defesa','mad']];
+function hasSid(p,sid){return p.modules.some(function(m){return m.sid===sid})}
+function addStd(p,n){
+  STD_AV.forEach(function(a){var sid=a[2]+n;if(!hasSid(p,sid))p.modules.push(newAv3(a[0]+' '+n,a[1],sid))});
+}
+function addStdP2(p){
+  STD_P2.forEach(function(a){if(!hasSid(p,a[1])){var m=newModule(a[0],4,4,75);m.sid=a[1];p.modules.push(m)}});
+  addStd(p,2);
+}
 function chOf(m){var v=parseFloat(m.ch);return v>0?v:1}
 function migrate(st){
   if(!st||!st.periods)return st;
@@ -577,12 +597,23 @@ function migrate(st){
     })});
     st.mig=3;
   }
+  if((st.mig||0)<4){
+    var p1=st.periods[0];
+    if(p1)p1.modules.forEach(function(m){if(!isAv3(m)&&(!m.ch||m.ch===1))m.ch=75});
+    if(p1)addStd(p1,1);
+    var p2=null;st.periods.forEach(function(p){if(!p2&&/^\s*2\s*[ºo°]/i.test(p.name))p2=p});
+    if(!p2){p2={id:uid(),name:'2º período',modules:[]};st.periods.push(p2)}
+    addStdP2(p2);
+    st.mig=4;
+  }
   if(!st.fav)st.fav={};
   return st;
 }
 function defaultState(){
-  var p={id:uid(),name:'1º período',modules:MOD_NAMES.map(function(n,i){return newModule(n,i===2?3:4,i===2?3:4)})};
-  return{v:1,mig:3,t:0,name:'Guilherme',periods:[p],cur:0,currentId:p.id,exams:[],fav:{}};
+  var p={id:uid(),name:'1º período',modules:MOD_NAMES.map(function(n,i){return newModule(n,i===2?3:4,i===2?3:4,75)})};
+  addStd(p,1);
+  var p2={id:uid(),name:'2º período',modules:[]};addStdP2(p2);
+  return{v:1,mig:4,t:0,name:'Guilherme',periods:[p,p2],cur:0,currentId:p.id,exams:[],fav:{}};
 }
 function pad(n){return String(n).length<2?'0'+n:String(n)}
 function round2(x){return Math.round(x*100)/100}
@@ -592,10 +623,13 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 /* ---------- cálculo (sempre derivado dos registros) ---------- */
 function calc(m){
   var items=[];
+  if(isAv3(m)){m.av.forEach(function(n){items.push({w:10/m.av.length,n:n,g:'t'})})}
+  else{
   items.push({w:W.tp,n:m.tut.prova,g:'t'});
   m.tut.form.forEach(function(n){items.push({w:W.tf/m.tut.form.length,n:n,g:'t'})});
   items.push({w:W.lp,n:m.lmf.prova,g:'l'});
   m.lmf.form.forEach(function(n){items.push({w:W.lf/m.lmf.form.length,n:n,g:'l'})});
+  }
   var P=0,Wf=0,tP=0,lP=0,total=0;
   items.forEach(function(it){
     total+=it.w;
@@ -690,6 +724,7 @@ function getRef(path){
   var a=path.split('|'),mid=a[0],f=a[1].split('.');
   var m=null;curPeriod().modules.forEach(function(x){if(x.id===mid)m=x});
   if(!m)return null;
+  if(f[0]==='av')return{o:m.av,k:+f[1]};
   var g=m[f[0]];
   if(f[1]==='prova')return{o:g,k:'prova'};
   return{o:g.form,k:+f[2]};
@@ -743,14 +778,14 @@ function header(){
 }
 function viewHome(){
   var per=curPeriod(),mods=per.modules.map(function(m){return{m:m,c:calc(m)}});
-  var parc=avg(mods.map(function(x){return x.c.parcial}));
+  var crr=crOf(per.modules);
   var cnt={ok:0,risk:0,bad:0};
   mods.forEach(function(x){if(x.c.status==='ok')cnt.ok++;else if(x.c.status==='bad')cnt.bad++;else if(x.c.status==='risk')cnt.risk++});
   var h=header();
-  h+='<section class="card stack"><div class="label">Média geral parcial</div>'+
-   '<div class="row" style="align-items:flex-end;gap:8px"><span class="hero-num tn">'+(parc==null?'—':fmt(parc,1))+'</span><span class="hero-sub">/ 10</span></div>'+
-   '<div class="row" style="flex-wrap:wrap;gap:8px"><span class="tag ok">'+cnt.ok+' aprovado'+(cnt.ok===1?'':'s')+'</span><span class="tag risk">'+cnt.risk+' em risco</span><span class="tag bad">'+cnt.bad+' reprovado'+(cnt.bad===1?'':'s')+'</span></div>'+
-   '<p class="note">Média das notas lançadas em cada módulo. Cada módulo é aprovado ou reprovado sozinho, com mínimo '+MIN+'.</p></section>';
+  h+='<section class="card stack"><div class="row between"><div class="label">CR · coeficiente de rendimento</div><span class="tag '+(crr.partial?'track':'ok')+'">'+(crr.partial?'Parcial':'Final')+'</span></div>'+
+   '<div class="row" style="align-items:flex-end;gap:8px"><span class="hero-num tn">'+(crr.cr==null?'—':fmt(crr.cr,2))+'</span><span class="hero-sub">/ 10</span></div>'+
+   '<div class="row" style="flex-wrap:wrap;gap:8px"><span class="tag ok">'+cnt.ok+' aprovad'+(cnt.ok===1?'a':'as')+'</span><span class="tag risk">'+cnt.risk+' em risco</span><span class="tag bad">'+cnt.bad+' reprovad'+(cnt.bad===1?'a':'as')+'</span></div>'+
+   '<p class="note">Média das matérias de '+esc(per.name)+', ponderada pela carga horária. Só contam as notas já lançadas; espaço vazio não vale zero. Cada matéria é aprovada ou reprovada sozinha, com mínimo '+MIN+'.</p></section>';
   h+='<section class="stack"><h3>Mural de eventos</h3><div id="mural" class="stack">'+muralHTML()+'</div></section>';
   h+='<section class="stack"><h3>Módulos</h3>'+mods.map(function(x){
     var c=x.c,cls=c.status==='ok'?'ok':c.status==='bad'?'bad':c.status==='risk'?'risk':'';
@@ -767,12 +802,19 @@ function modCard(m){
   var cls=isOpen?'':' collapsed';
   var h='<section class="card'+cls+'" id="m-'+m.id+'" style="border-top-color:'+(c.status==='ok'?'var(--ok)':c.status==='bad'?'var(--bad)':c.status==='risk'?'var(--warn)':'var(--accent)')+'">';
   h+='<button class="mod-head" data-act="toggle" data-m="'+m.id+'" aria-expanded="'+isOpen+'" aria-label="Mostrar ou esconder '+esc(m.name)+'"><span class="nm"><b>'+esc(m.name)+'</b><span class="tag '+c.status+'" style="margin-top:6px">'+ST[c.status]+'</span></span>'+
-    '<span style="text-align:right"><span class="big tn" style="font:800 34px/1 var(--display)">'+fmt(c.P,2)+'</span><br><span class="label">pontos</span></span>'+IC.chev+'</button>';
+    '<span style="text-align:right"><span class="big tn" style="font:800 34px/1 var(--display)">'+fmt(c.P,2)+'</span><br><span class="label">pontos · '+fmt(chOf(m))+' h</span></span>'+IC.chev+'</button>';
   h+='<div class="mod-body">';
   h+='<label class="edit-only field"><span>Nome do módulo</span><input class="ed-input" data-name="'+m.id+'" value="'+esc(m.name)+'"></label>';
-  h+='<label class="edit-only field"><span>Peso no CR (carga horária)</span><input class="ed-input" inputmode="decimal" autocomplete="off" data-ch="'+m.id+'" value="'+fmt(chOf(m))+'"></label>';
+  h+='<label class="edit-only field"><span>Carga horária em horas (peso no CR)</span><input class="ed-input" inputmode="decimal" autocomplete="off" data-ch="'+m.id+'" value="'+fmt(chOf(m))+'"></label>';
+  if(isAv3(m)){
+    h+='<div class="blk"><div class="blk-h"><h3>Avaliações</h3><span class="neon-lbl p tn">'+fmt(c.P,2)+' / 10</span></div>'+m.av.map(function(v,i){
+      var each=10/m.av.length;
+      return field('Avaliação '+(i+1),v==null?'vale '+fmt(round2(each))+' pts':fmt(round2(v/10*each))+' de '+fmt(round2(each))+' pts',m.id+'|av.'+i,v);
+    }).join('')+'</div>';
+  }else{
   h+='<div class="blk"><div class="blk-h"><h3>Tutoria</h3><span class="neon-lbl p tn">'+fmt(c.tP,2)+' / '+fmt(W.tp+W.tf)+'</span></div>'+groupFields(m,'tut','Tutoria',W.tp,W.tf)+'</div>';
   h+='<div class="blk"><div class="blk-h"><h3>LMF</h3><span class="neon-lbl p tn">'+fmt(c.lP,2)+' / '+fmt(W.lp+W.lf)+'</span></div>'+groupFields(m,'lmf','LMF',W.lp,W.lf)+'</div>';
+  }
   h+='<div class="res"><div><div class="label">Média parcial</div><div class="big-n tn">'+(c.parcial==null?'—':fmt(c.parcial,1))+'</div></div>'+
      '<div><div class="label">Total possível</div><div class="big-n tn">'+fmt(round2(c.P+c.R),1)+'</div></div></div>';
   h+='<p class="note">'+needText(c)+'</p>';
@@ -786,7 +828,7 @@ function viewMod(){
     '<button class="btn'+(UI.edit?' pri':'')+'" data-act="edit" aria-pressed="'+UI.edit+'">'+(UI.edit?'Concluir':'Editar plano')+'</button></div>';
   h+=per.modules.map(modCard).join('');
   if(!per.modules.length)h+='<div class="card flat"><p class="note">Este período ainda não tem módulos. Toque em Editar plano e adicione o primeiro.</p></div>';
-  h+='<div class="edit-only"><button class="btn wide" data-act="add-mod">Adicionar módulo</button></div>';
+  h+='<div class="edit-only stack"><button class="btn wide" data-act="add-mod">Adicionar módulo (Tutoria e LMF)</button><button class="btn wide" data-act="add-av3">Adicionar matéria de 3 avaliações</button></div>';
   h+='<p class="note" style="text-align:center">'+(store.mode==='cloud'?'Salvo na sua conta.':'Salvo só neste aparelho.')+' Use Backup dos dados no perfil para guardar uma cópia.</p>';
   return h;
 }
@@ -799,6 +841,7 @@ UI.sim={mid:null,v:{}};
 UI.evoMod=null;
 function allItems(m){
   var out=[];
+  if(isAv3(m)){m.av.forEach(function(v,i){out.push({k:'av.'+i,label:'Avaliação '+(i+1),w:10/m.av.length,v:v})});return out}
   function add(gk,gn,wp,wf){
     var g=m[gk];
     out.push({k:gk+'.prova',label:'Prova de '+gn,w:wp,v:g.prova});
@@ -808,6 +851,19 @@ function allItems(m){
   return out;
 }
 function pickMod(id){var ms=curPeriod().modules;for(var i=0;i<ms.length;i++)if(ms[i].id===id)return ms[i];return ms[0]}
+function modPicker(act,m,demo){
+  var c=calc(m);
+  return '<button class="mpick" '+(demo?'':'data-act="mod-pick" data-for="'+act+'" ')+'aria-haspopup="dialog" aria-label="Escolher matéria. Atual: '+esc(m.name)+'"><span class="mpt"><span class="label">Matéria</span><b>'+esc(m.name)+'</b></span>'+
+    '<span class="tag '+c.status+'">'+ST[c.status]+'</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>';
+}
+function modSheet(act,sel){
+  var per=curPeriod();
+  openSheet('<div class="grab"></div><div class="sh-head"><h2>Escolha a matéria</h2><button class="x-btn" data-act="close" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+    '<p class="note">'+esc(per.name)+'</p><div class="mlist">'+per.modules.map(function(m){
+      var c=calc(m);
+      return '<button class="mrow'+(m.id===sel?' on':'')+'" data-act="'+act+'" data-m="'+m.id+'" aria-pressed="'+(m.id===sel)+'"><span class="mrt"><b>'+esc(m.name)+'</b><small>'+fmt(chOf(m))+' h'+(c.Wf>0?' · '+fmt(c.P,2)+' pts':' · sem notas')+'</small></span><span class="tag '+c.status+'">'+ST[c.status]+'</span></button>';
+    }).join('')+'</div>');
+}
 function modChips(act,sel){
   return '<div class="rowscroll" role="group" aria-label="Escolher módulo">'+curPeriod().modules.map(function(m){
     return '<button class="chip'+(m.id===sel?' on':'')+'" data-act="'+act+'" data-m="'+m.id+'" aria-pressed="'+(m.id===sel)+'">'+esc(m.name)+'</button>';
@@ -843,11 +899,8 @@ function simCompute(m,sim){
   return X;
 }
 function partPick(X,mods,o,demo){
-  var mchips='<div class="rowscroll" role="group" aria-label="Módulo">'+mods.map(function(mm){
-    return '<button class="chip'+(mm.id===X.m.id?' on':'')+'" '+(demo?'':'data-act="sim-mod" data-m="'+mm.id+'" ')+'aria-pressed="'+(mm.id===X.m.id)+'">'+esc(mm.name)+'</button>';
-  }).join('')+'</div>';
-  return '<section class="card stack">'+stepHead(1,'Escolha o módulo','Aparecem todas as avaliações que ainda não têm nota.')+
-    hw(o,'mod','A','<span class="label">Módulo</span>'+mchips)+'</section>';
+  return '<section class="card stack">'+stepHead(1,'Escolha a matéria','Aparecem todas as avaliações que ainda não têm nota.')+
+    hw(o,'mod','A',modPicker('sim-mod',X.m,demo))+'</section>';
 }
 function partAdjust(X,pre,o){
   var rows=X.rows.map(function(r,i){
@@ -931,7 +984,7 @@ function evoBars(mods){
   return o+'</svg>';
 }
 function evoLines(m){
-  var tn=m.tut.form,ln=m.lmf.form,n=Math.max(tn.length,ln.length);
+  var av3=isAv3(m),tn=av3?m.av:m.tut.form,ln=av3?[]:m.lmf.form,n=Math.max(tn.length,ln.length);
   var Wd=320,Hd=214,L=26,R=8,T=44,B=30,pw=Wd-L-R,ph=Hd-T-B;
   function xs(i){return L+pw*(i+.5)/n}
   function ys(v){return T+ph*(1-v/10)}
@@ -945,7 +998,7 @@ function evoLines(m){
     o+='<line class="sv-grid" x1="'+L+'" y1="'+ys(v)+'" x2="'+(Wd-R)+'" y2="'+ys(v)+'"/><text class="sv-m" x="'+(L-6)+'" y="'+(ys(v)+4)+'" text-anchor="end">'+v+'</text>';
   });
   o+='<line class="sv-min" x1="'+L+'" y1="'+ys(MIN)+'" x2="'+(Wd-R)+'" y2="'+ys(MIN)+'"/><text class="sv-n" x="'+(L-6)+'" y="'+(ys(MIN)+4)+'" text-anchor="end">'+MIN+'</text>';
-  for(var k=0;k<n;k++)o+='<text class="sv-m" x="'+xs(k)+'" y="'+(Hd-8)+'" text-anchor="middle">F'+(k+1)+'</text>';
+  for(var k=0;k<n;k++)o+='<text class="sv-m" x="'+xs(k)+'" y="'+(Hd-8)+'" text-anchor="middle">'+(av3?'A':'F')+(k+1)+'</text>';
   function path(arr){
     var d='',pen=false;
     arr.forEach(function(v,i){if(v==null){pen=false;return}d+=(pen?'L':'M')+xs(i)+' '+ys(v)+' ';pen=true});
@@ -978,13 +1031,20 @@ function evoView(){
     '<div class="bar '+(cr.cr!=null&&cr.cr>=MIN?'ok':'risk')+'"><i class="got" style="width:'+(cr.cr==null?0:Math.min(100,cr.cr*10))+'%"></i><span class="mark"></span></div>'+
     '<div class="bar-cap tn"><span>0</span><span>mínimo '+MIN+'</span><span>10</span></div>'+
     (S.periods.length>1?'<div class="row between"><span class="note">CR acumulado, todos os períodos</span><b class="tn" style="font:800 22px var(--display)">'+(cra.cr==null?'—':fmt(cra.cr,2))+'</b></div>':'')+
-    '<p class="note">Média das notas dos módulos, ponderada pelo peso de cada um (padrão 1, igual para todos). Se a sua faculdade usa a carga horária, ajuste o peso em Módulos, Editar plano. Módulos sem notas ficam de fora.</p></section>';
+    '<p class="note">Média das matérias, ponderada pela carga horária de cada uma. Só entram as notas já lançadas: espaço vazio não conta como zero. Ajuste as horas em Módulos, Editar plano.</p></section>';
   h+='<section class="card stack"><h3>Pontos por módulo</h3>'+
     '<div class="row" style="gap:14px;flex-wrap:wrap"><span class="lg"><i class="sq" style="background:var(--t-home)"></i>Tutoria</span><span class="lg"><i class="sq" style="background:var(--t-mod)"></i>LMF</span><span class="lg"><i class="sq" style="background:var(--line)"></i>Ainda possível</span><span class="lg"><svg width="16" height="10" viewBox="0 0 16 9" aria-hidden="true"><path fill="var(--crown)" d="'+CROWN+'"/></svg>Melhor módulo</span></div>'+
     evoBars(per.modules)+
     (any?'':'<p class="note">Lance as primeiras notas na aba Módulos para preencher o gráfico.</p>')+'</section>';
   var m=pickMod(UI.evoMod),c=calc(m);
-  h+=modChips('evo-mod',m.id);
+  h+=modPicker('evo-mod',m);
+  if(isAv3(m)){
+    var hasA=m.av.some(function(v){return v!=null}),ma=avg(m.av);
+    h+='<section class="card stack"><h3>Avaliações</h3>'+evoLines(m)+(hasA?'':'<p class="note">Nenhuma avaliação lançada neste módulo ainda.</p>')+
+      '<div class="tiles">'+m.av.map(function(v,i){return '<div class="tile"><span class="label">Avaliação '+(i+1)+'</span><b class="tn">'+(v==null?'—':fmt(v,1))+'</b></div>'}).join('')+
+      '<div class="tile"><span class="label">Média</span><b class="tn">'+(ma==null?'—':fmt(ma,2))+'</b></div></div></section>';
+    return h;
+  }
   var hasF=m.tut.form.concat(m.lmf.form).some(function(v){return v!=null});
   h+='<section class="card stack"><h3>Formativas</h3>'+
     '<div class="row" style="gap:14px;flex-wrap:wrap"><span class="lg"><i style="background:var(--t-home)"></i>Tutoria</span><span class="lg"><i style="background:var(--t-mod)"></i>LMF</span><span class="lg"><svg width="16" height="10" viewBox="0 0 16 9" aria-hidden="true"><path fill="var(--crown)" d="'+CROWN+'"/></svg>Maior nota</span></div>'+
@@ -1312,7 +1372,17 @@ function pickField(id,label,type,icon){
 }
 
 /* ---------- sugestões e edição de eventos ---------- */
-var SG={list:null,loading:false,err:false,t:0};
+var SG={list:null,loading:false,err:false,t:0,old:false};
+var SRV_OLD='O servidor da planilha (Apps Script) ainda está na versão antiga e não entende edições nem sugestões. Cole o código novo, implante uma nova versão e tente de novo. Nada foi enviado.';
+var SRV_OK=false;
+function srvCheck(ok,fail){
+  if(SRV_OK)return ok();
+  var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},15000):0;
+  fetch(ADD_URL+'?_='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(res){
+    clearTimeout(to);
+    if(res&&res.versao>=2){SRV_OK=true;ok()}else fail(SRV_OLD);
+  }).catch(function(){clearTimeout(to);fail(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui falar com o servidor. Confira a conexão. Nada foi enviado.')});
+}
 function sgCount(){return SG.list?SG.list.length:0}
 function loadSug(cb){
   if(SG.loading)return;
@@ -1321,8 +1391,9 @@ function loadSug(cb){
   fetch(ADD_URL+'?acao=sugestoes&_='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined})
   .then(function(r){return r.json()})
   .then(function(res){
+    if(res&&res.ok&&!res.sugestoes){SG.old=true;throw new Error('old')}
     if(!res||!res.ok||!res.sugestoes)throw new Error('x');
-    SG.list=res.sugestoes;SG.t=Date.now();
+    SG.old=false;SG.list=res.sugestoes;SG.t=Date.now();SRV_OK=true;
   }).catch(function(){SG.err=true})
   .then(function(){clearTimeout(to);SG.loading=false;sgPaint();if(cb)cb()});
 }
@@ -1375,7 +1446,7 @@ function sgEventHTML(eid){
   return '<h3 style="margin:4px 0 0">Sugestões de edição · '+l.length+'</h3>'+l.map(function(x){return sgCard(x,false)}).join('');
 }
 function sgListHTML(){
-  if(SG.list==null)return SG.err?'<p class="evbanner">'+(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui carregar as sugestões. Confira a conexão e tente de novo.')+'</p>':'<p class="note">Carregando sugestões…</p>';
+  if(SG.list==null)return SG.err?'<p class="evbanner">'+(SG.old?SRV_OLD:window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui carregar as sugestões. Confira a conexão e tente de novo.')+'</p>':'<p class="note">Carregando sugestões…</p>';
   if(!SG.list.length)return '<p class="note" style="text-align:center;padding:14px 0">Nenhuma sugestão pendente.</p>';
   var nv=SG.list.filter(function(x){return x.acao!=='editar'}),ed=SG.list.filter(function(x){return x.acao==='editar'});
   return (nv.length?'<h3 style="margin:0">Novos eventos · '+nv.length+'</h3>'+nv.map(function(x){return sgCard(x,true)}).join(''):'')+
@@ -1399,6 +1470,7 @@ function sgAct(btn,what){
   err.hidden=true;
   if(!code){err.textContent='Digite o código de administrador.';err.hidden=false;return}
   bn.disabled=true;var old=bn.textContent;bn.textContent='Enviando…';
+  srvCheck(function(){
   var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
   fetch(ADD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:d2,sugestao_id:sid,codigo:code}),signal:ctl?ctl.signal:undefined})
   .then(function(r){return r.json()})
@@ -1414,6 +1486,7 @@ function sgAct(btn,what){
     clearTimeout(to);bn.disabled=false;bn.textContent=old;
     err.textContent=window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui confirmar. Atualize a lista antes de tentar de novo.';err.hidden=false;
   });
+  },function(m){bn.disabled=false;bn.textContent=old;err.textContent=m;err.hidden=false});
 }
 function evAddSheet(ed){
   var saved='';try{saved=localStorage.getItem(LS_ADM)||''}catch(e){}
@@ -1475,8 +1548,9 @@ function evSend(){
   var eidEl=document.getElementById('a-eid'),eid=eidEl?eidEl.value:'';
   var payload={acao:eid?'editar':'novo',evento_id:eid,titulo:title,tipo:g('a-type'),data:dmy(d1),data_fim:d2&&d2!==d1?dmy(d2):'',hora_inicio:t1,hora_fim:t2,local:g('a-place'),descricao:g('a-desc'),link:link,status:g('a-status'),autor:g('a-autor'),codigo:code};
   btn.disabled=true;btn.textContent='Enviando…';
-  var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
   var rem=document.getElementById('a-rem');var remember=rem&&rem.checked;
+  var go=function(){
+  var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
   fetch(ADD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload),signal:ctl?ctl.signal:undefined})
   .then(function(r){return r.json()})
   .then(function(res){
@@ -1491,6 +1565,8 @@ function evSend(){
     clearTimeout(to);btn.disabled=false;btn.textContent='Enviar';
     bad(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui confirmar o envio. Atualize os eventos e confira se ele entrou antes de enviar de novo, para não duplicar.');
   });
+  };
+  if(eid)srvCheck(go,function(m){btn.disabled=false;btn.textContent='Salvar alteração';bad(m)});else go();
 }
 function loadEvents(){
   if(EV.loading)return;
@@ -1503,11 +1579,37 @@ function loadEvents(){
   }).then(function(txt){
     var list=parseEvents(txt);
     if(!list)throw new Error('formato');
+    var dm=delMap();list=list.filter(function(x){return !dm[x.id]});
     EV.list=list;EV.t=Date.now();EV.err=false;
     if(UI.evManual){UI.evManual=false;toast('Atualizado às '+pad(new Date(EV.t).getHours())+':'+pad(new Date(EV.t).getMinutes()))}
     try{localStorage.setItem(LS_EV,JSON.stringify({t:EV.t,list:list}))}catch(e){}
     clearTimeout(to);done();
   }).catch(function(){clearTimeout(to);UI.evManual=false;EV.err=true;done()});
+}
+
+var LS_DEL='calcnota:evdel';
+function delMap(){var m={};try{m=JSON.parse(localStorage.getItem(LS_DEL)||'{}')||{}}catch(e){}var now=Date.now(),o={};Object.keys(m).forEach(function(k){if(now-m[k]<1800000)o[k]=m[k]});return o}
+function evDelete(btn){
+  var card=btn.closest('.sgc'),eid=card.getAttribute('data-eid'),inp=card.querySelector('input'),err=card.querySelector('.evbanner');
+  var code=inp.value.trim();err.hidden=true;
+  if(!code){err.textContent='Digite o código de administrador.';err.hidden=false;return}
+  btn.disabled=true;var old=btn.textContent;btn.textContent='Excluindo…';
+  var fail=function(m){btn.disabled=false;btn.textContent=old;err.textContent=m;err.hidden=false};
+  srvCheck(function(){
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
+    fetch(ADD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'excluir',evento_id:eid,codigo:code}),signal:ctl?ctl.signal:undefined})
+    .then(function(r){return r.json()})
+    .then(function(res){
+      clearTimeout(to);
+      if(!res||!res.ok)return fail((res&&res.erro)||'Não foi aceito.');
+      var m=delMap();m[eid]=Date.now();try{localStorage.setItem(LS_DEL,JSON.stringify(m))}catch(e){}
+      EV.list=(EV.list||[]).filter(function(x){return x.id!==eid});
+      try{localStorage.setItem(LS_EV,JSON.stringify({t:EV.t,list:EV.list}))}catch(e){}
+      SG.list=(SG.list||[]).filter(function(x){return x.evento_id!==eid});
+      closeSheet();toast('Evento excluído.');
+    })
+    .catch(function(){clearTimeout(to);fail(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui confirmar. Atualize os eventos e confira antes de tentar de novo.')});
+  },fail);
 }
 function evOpen(id){
   var e=(EV.list||[]).filter(function(x){return x.id===id})[0];if(!e)return;
@@ -1520,7 +1622,10 @@ function evOpen(id){
    (e.link?'<a class="btn wide" href="'+esc(e.link)+'" target="_blank" rel="noopener noreferrer">Abrir link</a>':'')+
    '<button class="btn wide" data-act="ev-fav" data-id="'+esc(e.id)+'" aria-pressed="'+fav+'">'+(fav?'★ Nos favoritos':'☆ Marcar como favorito')+'</button>'+
    '<button class="btn wide" data-act="ev-edit" data-id="'+esc(e.id)+'">'+AI.edit+' Editar evento</button>'+
-   '<div id="ev-sg" class="stack" data-eid="'+esc(e.id)+'">'+sgEventHTML(e.id)+'</div>');
+   '<div id="ev-sg" class="stack" data-eid="'+esc(e.id)+'">'+sgEventHTML(e.id)+'</div>'+
+   '<div class="sgc dl" data-eid="'+esc(e.id)+'"><button class="btn danger wide" data-act="ev-del-ask">Excluir evento (ADM)</button>'+
+   '<div class="sgcode" hidden><input class="inp" type="password" autocomplete="off" placeholder="Código de administrador" aria-label="Código de administrador" value="'+esc((function(){try{return localStorage.getItem(LS_ADM)||''}catch(x){return ''}})())+'"><button class="btn danger" data-act="ev-del-ok">Confirmar exclusão</button></div>'+
+   '<p class="evbanner" role="alert" hidden></p></div>');
   if(SG.list==null||Date.now()-SG.t>60000)loadSug();
 }
 window.addEventListener('resize',function(){var sc=document.getElementById('wk');if(sc)fitWeek(sc)});
@@ -1715,7 +1820,7 @@ function examSheet(id){
    '<button class="btn" data-act="close">Cancelar</button></div>');
 }
 /* Versão: maior = mudança grande; menor = recurso novo; último = correção/ajuste. Atualizar a cada entrega. */
-var APP_VERSION='1.5.0';
+var APP_VERSION='1.6.0';
 function profileSheet(){
   var th=document.documentElement.getAttribute('data-theme')||'auto';
   var svg=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'};
@@ -1778,7 +1883,7 @@ function restoreSheet(){
 function validState(o){
   if(!o||typeof o!=='object'||!Array.isArray(o.periods)||!o.periods.length)return false;
   return o.periods.every(function(p){return p&&typeof p.id==='string'&&Array.isArray(p.modules)&&p.modules.every(function(m){
-    return m&&m.tut&&m.lmf&&Array.isArray(m.tut.form)&&Array.isArray(m.lmf.form)&&m.tut.form.length>0&&m.lmf.form.length>0;
+    return m&&((m.kind==='av3'&&Array.isArray(m.av)&&m.av.length>0)||(m.tut&&m.lmf&&Array.isArray(m.tut.form)&&Array.isArray(m.lmf.form)&&m.tut.form.length>0&&m.lmf.form.length>0));
   })});
 }
 function setTheme(v){
@@ -1812,6 +1917,8 @@ document.addEventListener('click',function(ev){
   else if(a==='ev-add')evAddSheet();
   else if(a==='ev-edit'){var ee=evById(t.getAttribute('data-id'));if(ee)evAddSheet(ee)}
   else if(a==='sg-open')sgSheet();
+  else if(a==='ev-del-ask'){var dc=t.closest('.sgc');dc.querySelector('.sgcode').hidden=false;t.hidden=true}
+  else if(a==='ev-del-ok')evDelete(t);
   else if(a==='sg-ask')sgAct(t,'ask');
   else if(a==='sg-ok')sgAct(t,'ok');
   else if(a==='ev-send')evSend();
@@ -1832,7 +1939,8 @@ document.addEventListener('click',function(ev){
   else if(a==='toggle'){var m=t.getAttribute('data-m');UI.open[m]=!UI.open[m];render()}
   else if(a==='goto-mod'){var id=t.getAttribute('data-m');UI.open[id]=true;UI.tab='mod';render();var el=document.getElementById('m-'+id);if(el)el.scrollIntoView({block:'start'})}
   else if(a==='edit'){UI.edit=!UI.edit;render()}
-  else if(a==='sim-mod'){UI.sim={mid:t.getAttribute('data-m'),v:{}};render()}
+  else if(a==='mod-pick'){var pf=t.getAttribute('data-for');modSheet(pf,pf==='sim-mod'?pickMod(UI.sim.mid).id:pickMod(UI.evoMod).id)}
+  else if(a==='sim-mod'){UI.sim={mid:t.getAttribute('data-m'),v:{}};closeSheet()}
   else if(a==='sim-help')guideSheet();
   else if(a==='sim-reset'){UI.sim.v={};render()}
   else if(a==='sim-inc'||a==='sim-dec'){
@@ -1841,7 +1949,7 @@ document.addEventListener('click',function(ev){
     sv=Math.min(10,Math.max(0,Math.round((sv+(a==='sim-inc'?.5:-.5))*100)/100));
     (UI.sim.v=UI.sim.v||{})[sf]=sv;render();
   }
-  else if(a==='evo-mod'){UI.evoMod=t.getAttribute('data-m');render()}
+  else if(a==='evo-mod'){UI.evoMod=t.getAttribute('data-m');closeSheet()}
   else if(a==='inc'||a==='dec'){
     var r=getRef(t.getAttribute('data-p'));if(!r)return;
     var v=r.o[r.k];
@@ -1856,6 +1964,7 @@ document.addEventListener('click',function(ev){
     commit();
   }
   else if(a==='add-mod'){curPeriod().modules.push(newModule('Novo módulo'));commit()}
+  else if(a==='add-av3'){curPeriod().modules.push(newAv3('Nova matéria'));commit()}
   else if(a==='del-mod'){
     if(t.getAttribute('data-armed')==='1'){
       var per=curPeriod(),id2=t.getAttribute('data-m');
