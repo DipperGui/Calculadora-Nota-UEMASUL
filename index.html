@@ -550,6 +550,10 @@ textarea.inp{padding:10px 12px;min-height:110px;font-size:16px}
 @media (min-width:700px){.scrim{align-items:center}.sheet{border-radius:24px;border-bottom:1px solid var(--line)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 body{padding-top:calc(env(safe-area-inset-top,0px) + 18px)}
+.avbtn{border:0;background:none;padding:0;cursor:pointer;flex:none;border-radius:50%}
+.avatar-lg{background-size:cover}
+.tprow{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:16px;background:var(--surface2)}
+.fchips{display:flex;flex-wrap:wrap;gap:8px}
 </style>
 </head>
 <body>
@@ -606,14 +610,97 @@ function migrate(st){
     addStdP2(p2);
     st.mig=4;
   }
+  if((st.mig||0)<5){if(st.turma==null)st.turma='';st.profDone=false;if(!st.seen)st.seen={};st.mig=5}
   if(!st.fav)st.fav={};
   return st;
 }
+/* ---------- grade curricular (SIGAA MED2023) e modelos por turma ---------- */
+var LS_CFG='calcnota:cfg';
+var CUR={};
+(function(){
+  function nrm(x){return String(x).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
+  function mods(n,list){return list.map(function(x,i){return {k:x[2]||('m'+n+'_'+i),n:x[0],h:75,t:'m',tf:x[1]||4,lf:x[1]||4,al:(x[3]||[]).map(nrm)}})}
+  function av(n){
+    var r=[],hcm=n<=4?165:240;
+    r.push({k:'hcm'+n,n:'Habilidades Clínicas Médicas '+n,h:hcm,t:'a'});
+    if(n<=4){r.push({k:'pcm'+n,n:'Pesquisa Científica em Medicina '+n,h:45,t:'a'});r.push({k:'hum'+n,n:'Humanidades Médicas '+n,h:45,t:'a'})}
+    if(n===5)r.push({k:'tcc1',n:'Trabalho de Conclusão de Curso I (TCC I)',h:30,t:'a'});
+    if(n===7)r.push({k:'tcc2',n:'Trabalho de Conclusão de Curso II (TCC II)',h:30,t:'a'});
+    r.push({k:'iesc'+n,n:'Integração Serviço, Ensino, Comunidade e Gestão '+n,h:90,t:'a',al:n<=2?[nrm('Introdução a Serviço, Ensino, Comunidade e Gestão '+n)]:[]});
+    return r;
+  }
+  var M={
+   1:[['Introdução à Medicina',4,'im',['introducao a medicina e determinantes sociais de saude']],['Processos Biológicos',4,'pb',['processos celulares']],['Metabolismo',3,'met']],
+   2:[['Homeostasia 1',4,'h1',['homeostasia']],['Homeostasia 2',4,'h2',['homeostasia ii']],['Mecanismos de Agressão e Defesa',4,'mad',['mecanismo de agressao e defesa']]],
+   3:[['Concepção e Formação do Ser Humano'],['Recém-Nascido, Criança e Adolescente'],['Saúde da Mulher']],
+   4:[['Saúde do Idoso'],['Diferenciação Celular e Oncogênese'],['Percepção e Dor']],
+   5:[['Inflamação e Infecção'],['Perda Sanguínea'],['Comportamento e Transtornos Mentais']],
+   6:[['Dispneia, Tosse e Expectoração'],['Dor Abdominal, Vômitos, Diarreias e Icterícia'],['Disúria, Edema e Proteinúria']],
+   7:[['Distúrbios Metabólicos e Hormonais'],['Dor Torácica, Palpitação e Hipertensão'],['Urgências e Emergências']],
+   8:[['Distúrbios Sensoriais e de Locomoção'],['Saúde da Mulher e Urgências Gineco-Obstétricas'],['Saúde da Criança e Urgências Pediátricas']]
+  };
+  for(var n=1;n<=8;n++)CUR[n]=mods(n,M[n]).concat(av(n));
+  var I={9:[['Clínica Médica I',225],['Atenção Básica I',225],['Saúde Coletiva, Estágio Rural e Indígena I',90],['Ginecologia e Obstetrícia I',180]],
+   10:[['Clínica Médica II',225],['Atenção Básica II',225],['Saúde Coletiva, Estágio Rural e Indígena II',90],['Ginecologia e Obstetrícia II',180]],
+   11:[['Clínica Cirúrgica I',180],['Serviço de Urgência e Emergência no SUS I',180],['Pediatria I',180],['Saúde Mental',135]],
+   12:[['Clínica Cirúrgica II',180],['Serviço de Urgência e Emergência no SUS II',180],['Pediatria II',180],['Estágio Eletivo',135]]};
+  for(var q=9;q<=12;q++)CUR[q]=I[q].map(function(x,i){return {k:'i'+q+'_'+i,n:x[0],h:x[1],t:'a',tf:4,lf:4,al:[]}});
+})();
+var CFG=(function(){try{return JSON.parse(localStorage.getItem(LS_CFG)||'null')||{}}catch(e){return {}}})();
+function turmaList(){return CFG.turmas&&CFG.turmas.length?CFG.turmas:['T1','T2','T3','T4','T5','T6','T7','T8']}
+function cloneItem(x){return {k:x.k,n:x.n,h:x.h,t:x.t,tf:x.tf||4,lf:x.lf||4,al:x.al||[]}}
+function tplItems(turma,pn){
+  var rows=(CFG.materias||[]).filter(function(r){return r.turma===turma&&r.periodo===pn});
+  if(rows.length)return {srv:true,items:rows.map(function(r){return {k:r.chave,n:r.nome,h:r.horas,t:r.tipo,tf:r.tf,lf:r.lf,al:[]}})};
+  return {srv:false,items:(CUR[pn]||[]).map(cloneItem)};
+}
+function perNum(p){var m=p&&String(p.name).match(/^\s*(\d+)/);return m?+m[1]:0}
+function ensurePeriod(st,n){
+  var f=st.periods.filter(function(p){return perNum(p)===n})[0];
+  if(f)return f;
+  var cid=(st.periods[Math.min(Math.max(st.cur||0,0),st.periods.length-1)]||{}).id;
+  f={id:uid(),name:n+'º período',modules:[]};st.periods.push(f);
+  var ix=st.periods.map(function(p,i){return {p:p,k:perNum(p)||1000+i}});
+  ix.sort(function(a,b){return a.k-b.k});
+  st.periods=ix.map(function(x){return x.p});
+  var ci=st.periods.findIndex(function(p){return p.id===cid});st.cur=ci<0?0:ci;
+  return f;
+}
+function applyItems(st,p,items,rename){
+  var ch=false;
+  items.forEach(function(it){
+    var key=st.turma+'|'+it.k;
+    var m=p.modules.filter(function(x){return x.sid===it.k})[0];
+    if(!m){var nn=norm(it.n);m=p.modules.filter(function(x){var xn=norm(x.name);return !x.sid&&(xn===nn||(it.al||[]).indexOf(xn)>=0)})[0];if(m){m.sid=it.k;ch=true}}
+    if(m){
+      if(!st.seen[key]){st.seen[key]=1;ch=true}
+      if(rename){
+        if(m.name!==it.n){m.name=it.n;ch=true}
+        if(m.ch!==it.h){m.ch=it.h;ch=true}
+      }
+      return;
+    }
+    if(st.seen[key])return;
+    var nm=it.t==='a'?newAv3(it.n,it.h,it.k):newModule(it.n,it.tf,it.lf,it.h);
+    nm.sid=it.k;p.modules.push(nm);st.seen[key]=1;ch=true;
+  });
+  return ch;
+}
+function syncSubjects(st){
+  if(!st||!st.turma)return false;
+  if(!st.seen)st.seen={};
+  var cp=st.periods.filter(function(p){return p.id===st.currentId})[0];
+  var n=Math.min(12,Math.max(2,perNum(cp)||1)),ch=false,np=st.periods.length;
+  for(var i=1;i<=n;i++){
+    var p=ensurePeriod(st,i),t=tplItems(st.turma,i);
+    if(applyItems(st,p,t.items,t.srv))ch=true;
+  }
+  if(st.periods.length!==np)ch=true;
+  return ch;
+}
 function defaultState(){
-  var p={id:uid(),name:'1º período',modules:MOD_NAMES.map(function(n,i){return newModule(n,i===2?3:4,i===2?3:4,75)})};
-  addStd(p,1);
-  var p2={id:uid(),name:'2º período',modules:[]};addStdP2(p2);
-  return{v:1,mig:4,t:0,name:'Guilherme',periods:[p,p2],cur:0,currentId:p.id,exams:[],fav:{}};
+  var p={id:uid(),name:'1º período',modules:[]},p2={id:uid(),name:'2º período',modules:[]};
+  return{v:1,mig:5,t:0,name:'',turma:'',profDone:false,seen:{},periods:[p,p2],cur:0,currentId:p.id,exams:[],fav:{}};
 }
 function pad(n){return String(n).length<2?'0'+n:String(n)}
 function round2(x){return Math.round(x*100)/100}
@@ -692,6 +779,9 @@ var _mig=S.mig;S=migrate(S);if(_mig!==S.mig)store.writeLocal(S);
 var UI={tab:'home',evView:'month',evTypes:{},evFo:false,evAnim:null,evMonth:null,evWeek:null,evSel:null,evWk:null,evFav:false,evPast:false,edit:false,open:{},toast:'',lastFocus:null};
 var TAB_COLOR={home:'home',mod:'mod',sim:'sim',evo:'evo'};
 
+function avatarHTML(cls,name,photo,id){
+  return '<span class="'+cls+'"'+(id?' id="'+id+'"':'')+' aria-hidden="true"'+(photo?' style="background:url(\''+photo+'\') center/cover;color:transparent"':'')+'>'+esc((name||'?').trim().charAt(0).toUpperCase()||'?')+'</span>';
+}
 function curPeriod(){return S.periods[Math.min(Math.max(S.cur,0),S.periods.length-1)]}
 function isCurrent(){return curPeriod().id===S.currentId}
 function commit(){store.save(S);render()}
@@ -770,7 +860,7 @@ function header(){
   var per=curPeriod();
   return '<header class="head"><div class="head-row">'+
    '<div class="logo" aria-label="Calcula Nota">'+IC.leaf+'Calcula Nota</div>'+
-   '<button class="pill-btn" data-act="profile" aria-label="Abrir perfil e dados"><span class="avatar">'+esc((S.name||'?').trim().charAt(0).toUpperCase())+'</span><span>'+esc(S.name||'Perfil')+'</span></button></div>'+
+   '<button class="pill-btn" data-act="profile" aria-label="Abrir perfil e dados">'+avatarHTML('avatar',S.name,S.photo)+'<span>'+esc(S.name||'Perfil')+'</span></button></div>'+
    '<div class="pnav"><button class="chip" data-act="pprev" aria-label="Período anterior"'+(S.cur<=0?' disabled style="opacity:.4"':'')+'>‹</button>'+
    '<span class="chip on"><span class="per">'+esc(per.name)+'</span></span>'+
    '<button class="chip" data-act="pnext" aria-label="Próximo período"'+(S.cur>=S.periods.length-1?' disabled style="opacity:.4"':'')+'>›</button>'+
@@ -1119,11 +1209,12 @@ function parseStatus(s){
   if(k==='cancelado')return 'cx';
   return '';
 }
+function parseTurmasStr(s){var m=String(s||'').match(/t\s*0*\d{1,2}/gi)||[],o=[];m.forEach(function(x){var n='T'+(+x.replace(/\D/g,''));if(o.indexOf(n)<0)o.push(n)});return o.sort(function(a,b){return +a.slice(1)-+b.slice(1)})}
 function parseEvents(txt){
   var rows=parseCSV(txt);if(!rows.length)return null;
   var head=rows[0].map(function(h){return norm(h).replace(/ /g,'_')});
   var ix=function(){for(var a=0;a<arguments.length;a++){var p=head.indexOf(arguments[a]);if(p>=0)return p}return -1};
-  var cD=ix('data','data_inicio','data_inicial','data_de_inicio','inicio_data'),cT=ix('titulo','evento','nome'),cH=ix('hora','horario','hora_inicio','horario_inicio','inicio','hora_de_inicio','hora_inicial','comeco'),cK=ix('tipo'),cL=ix('local'),cX=ix('descricao','detalhes'),cN=ix('link'),cS=ix('status'),cI=ix('id'),cF=ix('hora_fim','fim','termino','hora_termino','horario_fim','horario_termino','hora_final','hora_de_fim','hora_de_termino','final');
+  var cD=ix('data','data_inicio','data_inicial','data_de_inicio','inicio_data'),cT=ix('titulo','evento','nome'),cH=ix('hora','horario','hora_inicio','horario_inicio','inicio','hora_de_inicio','hora_inicial','comeco'),cK=ix('tipo'),cL=ix('local'),cX=ix('descricao','detalhes'),cN=ix('link'),cS=ix('status'),cTu=ix('turma','turmas'),cI=ix('id'),cF=ix('hora_fim','fim','termino','hora_termino','horario_fim','horario_termino','hora_final','hora_de_fim','hora_de_termino','final');
   var isEnd=/fim|termino|final/;
   if(cH<0)cH=head.findIndex(function(x){return /inicio|^hora|^horario/.test(x)&&!isEnd.test(x)&&!/data/.test(x)});
   if(cF<0)cF=head.findIndex(function(x){return isEnd.test(x)&&!/data/.test(x)});
@@ -1138,12 +1229,15 @@ function parseEvents(txt){
     var ty=typeInfo(get(r,cK)),link=get(r,cN);
     if(!/^https?:\/\//i.test(link))link='';
     out.push({id:get(r,cI)||(d+'|'+norm(title)),date:d,dateEnd:(de&&de>d?de:''),time:tt[0],end:tt[1]||parseTime(get(r,cF)),title:title,type:ty.name,hue:ty.hue,
-      place:get(r,cL),desc:get(r,cX),link:link,st:parseStatus(get(r,cS))});
+      place:get(r,cL),desc:get(r,cX),link:link,st:parseStatus(get(r,cS)),turmas:parseTurmasStr(get(r,cTu))});
   });
   out.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.time<b.time?-1:a.time>b.time?1:a.title<b.title?-1:a.title>b.title?1:0});
   return out;
 }
 var EV={list:null,t:0,loading:false,err:false};
+function evMine(e){return !e.turmas||!e.turmas.length||!S.turma||e.turmas.indexOf(S.turma)>=0}
+function evShow(e){return UI.evAll||evMine(e)}
+function turmasTxt(e){return e&&e.turmas&&e.turmas.length?e.turmas.join(', '):'todas'}
 try{var _c=JSON.parse(localStorage.getItem(LS_EV)||'null');if(_c&&_c.list){EV.list=_c.list;EV.t=_c.t||0}}catch(e){}
 var MONTHS=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 var WDAYS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -1165,7 +1259,7 @@ function evCard(e,compact){
    (compact?'':'<span class="evdate"><span class="evmo">'+MONTHS[d.getMonth()]+'</span><b>'+d.getDate()+'</b></span>')+
    '<button class="evmain" data-act="ev-open" data-id="'+esc(e.id)+'">'+
     '<span class="evt">'+esc(e.title)+'</span>'+(e.place?'<span class="evloc">'+esc(e.place)+'</span>':'')+
-    '<span class="evmeta">'+(rel&&!compact?'<span class="evrel">'+rel+'</span>':'')+(e.st?'<span class="dot '+e.st+'" role="img" aria-label="'+ST_EV[e.st]+'"></span>':'')+'<span class="evhr">'+evTime(e)+(e.dateEnd?' · até '+keyDate(e.dateEnd).getDate()+' '+MONTHS[keyDate(e.dateEnd).getMonth()]:'')+'</span><span class="evtag">'+esc(e.type)+'</span></span>'+
+    '<span class="evmeta">'+(rel&&!compact?'<span class="evrel">'+rel+'</span>':'')+(e.st?'<span class="dot '+e.st+'" role="img" aria-label="'+ST_EV[e.st]+'"></span>':'')+'<span class="evhr">'+evTime(e)+(e.dateEnd?' · até '+keyDate(e.dateEnd).getDate()+' '+MONTHS[keyDate(e.dateEnd).getMonth()]:'')+'</span><span class="evtag">'+esc(e.type)+'</span>'+(UI.evAll&&e.turmas&&e.turmas.length?'<span class="evtag">'+esc(e.turmas.join(', '))+'</span>':'')+'</span>'+
    '</button>'+
    '<button class="evstar" data-act="ev-fav" data-id="'+esc(e.id)+'" aria-pressed="'+fav+'" aria-label="Favoritar">'+STAR+'</button></article>';
 }
@@ -1308,14 +1402,14 @@ function bindWk(){
 }
 function bindEvSwipe(){var c=document.getElementById('calc');if(c)bindSwipe(c,function(d){navMonth(d)})}
 function evTypes(){
-  var seen={},ts=[];(EV.list||[]).forEach(function(e){if(!seen[e.type]){seen[e.type]=1;ts.push({n:e.type,h:e.hue})}});
+  var seen={},ts=[];(EV.list||[]).filter(evShow).forEach(function(e){if(!seen[e.type]){seen[e.type]=1;ts.push({n:e.type,h:e.hue})}});
   ts.sort(function(a,b){var ia=EV_TYPES.findIndex(function(t){return t[0]===a.n}),ib=EV_TYPES.findIndex(function(t){return t[0]===b.n});return (ia<0?99:ia)-(ib<0?99:ib)});
   return ts;
 }
-function evFilterCount(){return (UI.evFav?1:0)+Object.keys(UI.evTypes||{}).length}
+function evFilterCount(){return (UI.evFav?1:0)+(UI.evAll?1:0)+Object.keys(UI.evTypes||{}).length}
 function evFilterPanel(){
   var n=evFilterCount();
-  return '<section class="card flat fpanel"><div class="label">Mostrar</div><div class="fchips"><button class="chip tchip" data-act="ev-ffav" aria-pressed="'+!!UI.evFav+'">★ Favoritos</button></div>'+
+  return '<section class="card flat fpanel"><div class="label">Mostrar</div><div class="fchips"><button class="chip tchip" data-act="ev-ffav" aria-pressed="'+!!UI.evFav+'">★ Favoritos</button><button class="chip tchip" data-act="ev-fall" aria-pressed="'+!!UI.evAll+'">Ver outras turmas</button></div>'+
    '<div class="label">Tipos de evento</div><div class="fchips">'+evTypes().map(function(t){
      return '<button class="chip tchip" data-act="ev-ftype" data-v="'+esc(t.n)+'" aria-pressed="'+!!(UI.evTypes&&UI.evTypes[t.n])+'"><span class="dotc evk'+(t.h<0?' ev-gray':'')+'" style="--h:'+Math.max(t.h,0)+'"></span>'+esc(t.n)+'</button>'}).join('')+'</div>'+
    '<div class="row between"><span class="note">'+(n?n+' filtro'+(n>1?'s':'')+' ativo'+(n>1?'s':''):'Sem filtros: mostrando tudo')+'</span><button class="btn" style="min-height:40px" data-act="ev-fclear" '+(n?'':'disabled')+'>Limpar filtros</button></div></section>';
@@ -1346,7 +1440,7 @@ function evtView(){
   }
   if(UI.evFo)h+=evFilterPanel();
   var tys=UI.evTypes||{},hasT=Object.keys(tys).length>0;
-  var pred=function(e){return (!UI.evFav||(S.fav&&S.fav[e.id]))&&(!hasT||tys[e.type])};
+  var pred=function(e){return evShow(e)&&(!UI.evFav||(S.fav&&S.fav[e.id]))&&(!hasT||tys[e.type])};
   var all=EV.list.filter(pred);
   if(vw==='month')return h+evMonth(all);
   if(vw==='week')return h+evWeek(all);
@@ -1372,30 +1466,37 @@ function pickField(id,label,type,icon){
 }
 
 /* ---------- sugestões e edição de eventos ---------- */
-var SG={list:null,loading:false,err:false,t:0,old:false};
-var SRV_OLD='O servidor da planilha (Apps Script) ainda está na versão antiga e não entende edições nem sugestões. Cole o código novo, implante uma nova versão e tente de novo. Nada foi enviado.';
+var SG={list:null,loading:false,err:false,t:0,old:false,need:false,bad:false,code:''};
+function sgCode(){var c=SG.code||'';if(!c)try{c=localStorage.getItem(LS_ADM)||''}catch(e){}return c}
+var SRV_OLD='O servidor da planilha (Apps Script) ainda está na versão antiga e não entende turmas. Cole o código novo, implante uma nova versão e tente de novo. Nada foi enviado.';
 var SRV_OK=false;
 function srvCheck(ok,fail){
   if(SRV_OK)return ok();
   var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},15000):0;
   fetch(ADD_URL+'?_='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(res){
     clearTimeout(to);
-    if(res&&res.versao>=2){SRV_OK=true;ok()}else fail(SRV_OLD);
+    if(res&&res.versao>=3){SRV_OK=true;ok()}else fail(SRV_OLD);
   }).catch(function(){clearTimeout(to);fail(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui falar com o servidor. Confira a conexão. Nada foi enviado.')});
 }
 function sgCount(){return SG.list?SG.list.length:0}
 function loadSug(cb){
   if(SG.loading)return;
-  SG.loading=true;SG.err=false;
-  var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},15000):0;
-  fetch(ADD_URL+'?acao=sugestoes&_='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined})
-  .then(function(r){return r.json()})
-  .then(function(res){
-    if(res&&res.ok&&!res.sugestoes){SG.old=true;throw new Error('old')}
-    if(!res||!res.ok||!res.sugestoes)throw new Error('x');
-    SG.old=false;SG.list=res.sugestoes;SG.t=Date.now();SRV_OK=true;
-  }).catch(function(){SG.err=true})
-  .then(function(){clearTimeout(to);SG.loading=false;sgPaint();if(cb)cb()});
+  var code=sgCode();
+  SG.bad=false;
+  if(!code){SG.need=true;SG.list=null;SG.err=false;sgPaint();if(cb)cb();return}
+  SG.need=false;SG.loading=true;SG.err=false;
+  var fin=function(){SG.loading=false;sgPaint();if(cb)cb()};
+  srvCheck(function(){
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},15000):0;
+    fetch(ADD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao:'sugestoes',codigo:code}),signal:ctl?ctl.signal:undefined})
+    .then(function(r){return r.json()})
+    .then(function(res){
+      clearTimeout(to);
+      if(res&&!res.ok&&/c[óo]digo/i.test(res.erro||'')){SG.bad=true;SG.need=true;SG.code='';SG.list=null;try{localStorage.removeItem(LS_ADM)}catch(e){}return}
+      if(!res||!res.ok||!res.sugestoes)throw new Error('x');
+      SG.list=res.sugestoes;SG.t=Date.now();
+    }).catch(function(){SG.err=true}).then(fin);
+  },function(m){SG.old=/servidor/i.test(m);SG.err=true;fin()});
 }
 function sgPaint(){
   var a=document.getElementById('ev-sg');if(a)a.innerHTML=sgEventHTML(a.getAttribute('data-eid'));
@@ -1410,7 +1511,7 @@ function sgStatus(v){var n=norm(v);return n==='confirmado'?'confirmado':n==='can
 function sgDiff(sg,e){
   var rows=[['Título',e.title,sg.titulo],['Tipo',e.type,sg.tipo],['Data',dmy(e.date),dmy(sg.data)],['Data final',dmy(e.dateEnd||''),dmy(sg.data_fim)],
     ['Início',e.time||'',sg.hora_inicio],['Fim',e.end||'',sg.hora_fim],['Local',e.place||'',sg.local],['Descrição',e.desc||'',sg.descricao],
-    ['Link',e.link||'',sg.link],['Situação',STV[e.st||''],sgStatus(sg.status)]];
+    ['Link',e.link||'',sg.link],['Turmas',turmasTxt(e),sg.turma||'todas'],['Situação',STV[e.st||''],sgStatus(sg.status)]];
   return rows.filter(function(r){return String(r[1]||'').trim()!==String(r[2]||'').trim()});
 }
 function sgBody(sg,e){
@@ -1423,29 +1524,31 @@ function sgBody(sg,e){
     }).join('')+'</div>';
   }
   var when=dmy(sg.data)+(sg.data_fim?' até '+dmy(sg.data_fim):'')+(sg.hora_inicio?' · '+fmtT(sg.hora_inicio)+(sg.hora_fim?'–'+fmtT(sg.hora_fim):''):' · Dia todo');
-  return '<div class="sgdiff"><div class="sgrow"><b>Tipo</b><span class="vals"><span class="now">'+esc(sg.tipo)+'</span></span></div><div class="sgrow"><b>Quando</b><span class="vals"><span class="now">'+esc(when)+'</span></span></div>'+
+  return '<div class="sgdiff"><div class="sgrow"><b>Tipo</b><span class="vals"><span class="now">'+esc(sg.tipo)+'</span></span></div><div class="sgrow"><b>Turmas</b><span class="vals"><span class="now">'+esc(sg.turma||'todas')+'</span></span></div><div class="sgrow"><b>Quando</b><span class="vals"><span class="now">'+esc(when)+'</span></span></div>'+
     (sg.local?'<div class="sgrow"><b>Local</b><span class="vals"><span class="now">'+esc(sg.local)+'</span></span></div>':'')+
     (sg.descricao?'<div class="sgrow"><b>Descrição</b><span class="vals"><span class="now">'+esc(sg.descricao)+'</span></span></div>':'')+'</div>';
 }
 function sgCard(sg,showTitle){
   var e=sg.acao==='editar'?evById(sg.evento_id):null;
-  var saved='';try{saved=localStorage.getItem(LS_ADM)||''}catch(x){}
+  var saved=sgCode();
   var ttl=sg.acao==='editar'&&e?e.title:sg.titulo;
   return '<div class="sgc '+(sg.acao==='editar'?'ed':'nv')+'" data-sid="'+esc(sg.id)+'">'+
-    '<div class="sgh"><span class="sgt">'+(sg.acao==='editar'?'Edição':'Novo evento')+'</span><span class="note">'+(sg.autor?'por '+esc(sg.autor)+' · ':'')+esc(sg.criado_em||'')+'</span></div>'+
+    '<div class="sgh"><span class="sgt">'+(sg.acao==='editar'?'Edição':'Novo evento')+'</span><span class="note">'+(sg.autor?'por '+esc(sg.autor)+(sg.turma_autor?' ('+esc(sg.turma_autor)+')':'')+' · ':'')+esc(sg.criado_em||'')+'</span></div>'+
     (showTitle?'<b class="sgtitle">'+esc(ttl||'Sem título')+'</b>':'')+sgBody(sg,e)+
-    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" style="flex:1" data-act="sg-ask" data-sid="'+esc(sg.id)+'" data-do="aprovar">Aprovar como ADM</button><button class="btn" data-act="sg-ask" data-sid="'+esc(sg.id)+'" data-do="descartar">Descartar</button></div>'+
-    '<div class="sgcode" hidden><input class="inp" type="password" autocomplete="off" placeholder="Código de administrador" aria-label="Código de administrador" value="'+esc(saved)+'">'+
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" style="flex:1" data-act="sg-ask" data-sid="'+esc(sg.id)+'" data-do="aprovar">Aprovar</button><button class="btn" data-act="sg-ask" data-sid="'+esc(sg.id)+'" data-do="descartar">Descartar</button></div>'+
+    '<div class="sgcode" hidden><input class="inp" type="password" autocomplete="off" placeholder="Código da turma ou do administrador" aria-label="Código da turma ou do administrador" value="'+esc(saved)+'">'+
     '<button class="btn pri" data-act="sg-ok" data-sid="'+esc(sg.id)+'">Confirmar</button></div>'+
     '<p class="evbanner" role="alert" hidden></p></div>';
 }
 function sgEventHTML(eid){
-  if(SG.list==null)return SG.err?'':'<p class="note">Carregando sugestões…</p>';
+  if(SG.list==null)return (SG.err||SG.need)?'':'<p class="note">Carregando sugestões…</p>';
   var l=SG.list.filter(function(x){return x.acao==='editar'&&x.evento_id===eid});
   if(!l.length)return '';
   return '<h3 style="margin:4px 0 0">Sugestões de edição · '+l.length+'</h3>'+l.map(function(x){return sgCard(x,false)}).join('');
 }
 function sgListHTML(){
+  if(SG.need)return (SG.bad?'<p class="evbanner" role="alert">Código incorreto.</p>':'')+'<div class="stack"><label class="field"><span>Código da sua turma (ou do administrador)</span><input class="inp" id="sg-code" type="password" autocomplete="off"></label>'+
+    '<label class="row" style="gap:10px;font-size:14px"><input type="checkbox" id="sg-rem" checked> Lembrar neste aparelho</label><button class="btn pri wide" data-act="sg-load">Ver sugestões</button></div>';
   if(SG.list==null)return SG.err?'<p class="evbanner">'+(SG.old?SRV_OLD:window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui carregar as sugestões. Confira a conexão e tente de novo.')+'</p>':'<p class="note">Carregando sugestões…</p>';
   if(!SG.list.length)return '<p class="note" style="text-align:center;padding:14px 0">Nenhuma sugestão pendente.</p>';
   var nv=SG.list.filter(function(x){return x.acao!=='editar'}),ed=SG.list.filter(function(x){return x.acao==='editar'});
@@ -1454,7 +1557,7 @@ function sgListHTML(){
 }
 function sgSheet(){
   openSheet('<div class="grab"></div><div class="sh-head"><h2>Sugestões</h2><button class="x-btn" data-act="close" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
-    '<p class="note">Sugestões de novos eventos e de mudanças em eventos existentes. Só o administrador aprova, com o código dele.</p>'+
+    '<p class="note">Sugestões de eventos e de mudanças da sua turma. Só quem tem o código da turma (líder, vice) ou o administrador vê e aprova.</p>'+
     '<div id="sg-list" class="stack">'+sgListHTML()+'</div>');
   loadSug();
 }
@@ -1468,7 +1571,7 @@ function sgAct(btn,what){
   }
   var code=inp.value.trim(),d2=card.getAttribute('data-do')||'aprovar',sid=card.getAttribute('data-sid');
   err.hidden=true;
-  if(!code){err.textContent='Digite o código de administrador.';err.hidden=false;return}
+  if(!code){err.textContent='Digite o código da sua turma.';err.hidden=false;return}
   bn.disabled=true;var old=bn.textContent;bn.textContent='Enviando…';
   srvCheck(function(){
   var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
@@ -1495,12 +1598,19 @@ function evAddSheet(ed){
   var curS=ed?STV[ed.st||'']:'à confirmar';
   var tys=EV_TYPES.map(function(t,i){return '<button type="button" class="tyc evk'+(t[1]<0?' ev-gray':'')+'" style="--h:'+Math.max(t[1],0)+'" data-act="ad-type" data-v="'+esc(t[0])+'" aria-pressed="'+(t[0]===curT)+'"><span class="dotc"></span>'+esc(t[0])+'</button>'}).join('');
   var sts=[['à confirmar','tbc'],['confirmado','ok'],['cancelado','cx']].map(function(s,i){return '<button type="button" class="stc" data-act="ad-status" data-v="'+s[0]+'" aria-pressed="'+(s[0]===curS)+'"><span class="dot '+s[1]+'"></span>'+s[0].charAt(0).toUpperCase()+s[0].slice(1)+'</button>'}).join('');
+  var edT=ed&&ed.turmas&&ed.turmas.length?ed.turmas:(ed?[]:(S.turma?[S.turma]:[]));
+  var tcur=!edT.length?'todas':edT.join(', ');
+  var tch=['todas'].concat(turmaList()).map(function(t){var on=t==='todas'?!edT.length:edT.indexOf(t)>=0;return '<button type="button" class="chip tchip" data-act="ad-turma" data-v="'+t+'" aria-pressed="'+on+'">'+(t==='todas'?'Todas':t)+'</button>'}).join('');
+  var oth=ed?edT.filter(function(t){return t!==S.turma}):[];
   var head=function(ico,t){return '<div class="ahead"><span class="aico">'+ico+'</span><b>'+t+'</b></div>'};
   openSheet('<div class="grab"></div><div class="sh-head"><h2>'+(ed?'Editar evento':'Novo evento')+'</h2><button class="x-btn" data-act="close" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
    (ed?'<input type="hidden" id="a-eid" value="'+esc(ed.id)+'">':'')+
    '<section class="asec s1">'+head(AI.tag,'Evento')+
      '<label class="field"><span>Título</span><input class="inp" id="a-title" maxlength="120" autocomplete="off" placeholder="Ex.: Palestra sobre cardiologia"></label>'+
-     '<div class="field"><span>Tipo</span><div class="tychips">'+tys+'</div><input type="hidden" id="a-type" value="'+esc(curT)+'"></div></section>'+
+     '<div class="field"><span>Tipo</span><div class="tychips">'+tys+'</div><input type="hidden" id="a-type" value="'+esc(curT)+'"></div>'+
+     '<div class="field"><span>Turmas</span><div class="fchips" id="a-tchips">'+tch+'</div><input type="hidden" id="a-turmas" value="'+esc(tcur)+'">'+
+     '<p class="note">Pode marcar mais de uma turma. “Todas” só o administrador cria e edita.</p>'+
+     (oth.length?'<p class="evbanner">Este evento também é da '+esc(oth.join(', '))+'. A alteração vale para todas as turmas dele.</p>':'')+'</div></section>'+
    '<section class="asec s2">'+head(AI.clock,'Quando')+
      '<div class="agrid">'+pickField('a-date','Data','date',AI.cal)+pickField('a-dend','Data final','date',AI.cal)+'</div>'+
      '<div class="agrid">'+pickField('a-t1','Início','time',AI.clock)+pickField('a-t2','Fim','time',AI.clock)+'</div>'+
@@ -1510,7 +1620,7 @@ function evAddSheet(ed){
      '<label class="field"><span>Descrição</span><textarea class="inp" id="a-desc" maxlength="600" style="min-height:76px"></textarea></label>'+
      '<label class="field"><span>Link (opcional)</span><input class="inp" id="a-link" type="url" inputmode="url" autocomplete="off" placeholder="https://"></label></section>'+
    '<section class="asec s4">'+head(AI.send,'Envio')+
-     '<label class="field"><span>Código de administrador</span><input class="inp" id="a-code" type="password" autocomplete="off" value="'+esc(saved)+'" placeholder="Vazio = enviar como sugestão"></label>'+
+     '<label class="field"><span>Código da turma ou do administrador</span><input class="inp" id="a-code" type="password" autocomplete="off" value="'+esc(saved)+'" placeholder="Vazio = enviar como sugestão"></label>'+
      '<p class="note">'+(ed?'Com o código a alteração vale na hora. Sem o código ela vai como sugestão de edição, que aparece nesta página do evento para o administrador aprovar.':'Com o código o evento entra direto na agenda. Sem o código ele vai como sugestão e o administrador decide se publica.')+'</p>'+
      '<div class="field"><span>Situação</span><div class="stchips">'+sts+'</div><input type="hidden" id="a-status" value="'+curS+'"></div>'+
      '<label class="field"><span>Seu nome (opcional)</span><input class="inp" id="a-autor" maxlength="40" autocomplete="off" placeholder="Opcional"></label>'+
@@ -1546,7 +1656,7 @@ function evSend(){
   if(link&&!/^https?:\/\//i.test(link))return bad('O link precisa começar com http:// ou https://.');
   var code=g('a-code');
   var eidEl=document.getElementById('a-eid'),eid=eidEl?eidEl.value:'';
-  var payload={acao:eid?'editar':'novo',evento_id:eid,titulo:title,tipo:g('a-type'),data:dmy(d1),data_fim:d2&&d2!==d1?dmy(d2):'',hora_inicio:t1,hora_fim:t2,local:g('a-place'),descricao:g('a-desc'),link:link,status:g('a-status'),autor:g('a-autor'),codigo:code};
+  var payload={acao:eid?'editar':'novo',evento_id:eid,titulo:title,tipo:g('a-type'),data:dmy(d1),data_fim:d2&&d2!==d1?dmy(d2):'',hora_inicio:t1,hora_fim:t2,local:g('a-place'),descricao:g('a-desc'),link:link,status:g('a-status'),autor:g('a-autor'),turma:g('a-turmas'),turma_autor:S.turma||'',codigo:code};
   btn.disabled=true;btn.textContent='Enviando…';
   var rem=document.getElementById('a-rem');var remember=rem&&rem.checked;
   var go=function(){
@@ -1592,7 +1702,7 @@ function delMap(){var m={};try{m=JSON.parse(localStorage.getItem(LS_DEL)||'{}')|
 function evDelete(btn){
   var card=btn.closest('.sgc'),eid=card.getAttribute('data-eid'),inp=card.querySelector('input'),err=card.querySelector('.evbanner');
   var code=inp.value.trim();err.hidden=true;
-  if(!code){err.textContent='Digite o código de administrador.';err.hidden=false;return}
+  if(!code){err.textContent='Digite o código da sua turma.';err.hidden=false;return}
   btn.disabled=true;var old=btn.textContent;btn.textContent='Excluindo…';
   var fail=function(m){btn.disabled=false;btn.textContent=old;err.textContent=m;err.hidden=false};
   srvCheck(function(){
@@ -1602,11 +1712,12 @@ function evDelete(btn){
     .then(function(res){
       clearTimeout(to);
       if(!res||!res.ok)return fail((res&&res.erro)||'Não foi aceito.');
-      var m=delMap();m[eid]=Date.now();try{localStorage.setItem(LS_DEL,JSON.stringify(m))}catch(e){}
-      EV.list=(EV.list||[]).filter(function(x){return x.id!==eid});
+      if(res.destino==='turma'){var ev0=evById(eid);if(ev0&&ev0.turmas)ev0.turmas=ev0.turmas.filter(function(x){return x!==S.turma})}
+      else{var m=delMap();m[eid]=Date.now();try{localStorage.setItem(LS_DEL,JSON.stringify(m))}catch(e){}
+      EV.list=(EV.list||[]).filter(function(x){return x.id!==eid})}
       try{localStorage.setItem(LS_EV,JSON.stringify({t:EV.t,list:EV.list}))}catch(e){}
       SG.list=(SG.list||[]).filter(function(x){return x.evento_id!==eid});
-      closeSheet();toast('Evento excluído.');
+      closeSheet();toast(res.destino==='turma'?'Removido da sua turma. Continua nas outras turmas.':'Evento excluído.');
     })
     .catch(function(){clearTimeout(to);fail(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui confirmar. Atualize os eventos e confira antes de tentar de novo.')});
   },fail);
@@ -1617,6 +1728,7 @@ function evOpen(id){
   openSheet('<div class="grab"></div><div class="sh-head"><h2>'+esc(e.title)+'</h2><button class="x-btn" data-act="close" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
    '<div class="evk'+(e.hue<0?' ev-gray':'')+'" style="--h:'+Math.max(e.hue,0)+';display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="evtag">'+esc(e.type)+'</span>'+(e.st?'<span class="row" style="gap:6px"><span class="dot '+e.st+'"></span><span class="note">'+ST_EV[e.st]+'</span></span>':'')+'</div>'+
    '<div class="evdet"><b>Quando</b><span>'+esc(evWhen(e))+'</span></div>'+
+   '<div class="evdet"><b>Turmas</b><span>'+(e.turmas&&e.turmas.length?esc(e.turmas.join(', ')):'Todas')+'</span></div>'+
    (e.place?'<div class="evdet"><b>Local</b><span>'+esc(e.place)+'</span></div>':'')+
    (e.desc?'<div class="evdet"><b>Descrição</b><span style="white-space:pre-wrap">'+esc(e.desc)+'</span></div>':'')+
    (e.link?'<a class="btn wide" href="'+esc(e.link)+'" target="_blank" rel="noopener noreferrer">Abrir link</a>':'')+
@@ -1624,7 +1736,7 @@ function evOpen(id){
    '<button class="btn wide" data-act="ev-edit" data-id="'+esc(e.id)+'">'+AI.edit+' Editar evento</button>'+
    '<div id="ev-sg" class="stack" data-eid="'+esc(e.id)+'">'+sgEventHTML(e.id)+'</div>'+
    '<div class="sgc dl" data-eid="'+esc(e.id)+'"><button class="btn danger wide" data-act="ev-del-ask">Excluir evento (ADM)</button>'+
-   '<div class="sgcode" hidden><input class="inp" type="password" autocomplete="off" placeholder="Código de administrador" aria-label="Código de administrador" value="'+esc((function(){try{return localStorage.getItem(LS_ADM)||''}catch(x){return ''}})())+'"><button class="btn danger" data-act="ev-del-ok">Confirmar exclusão</button></div>'+
+   '<div class="sgcode" hidden><input class="inp" type="password" autocomplete="off" placeholder="Código da turma ou do administrador" aria-label="Código da turma ou do administrador" value="'+esc((function(){try{return localStorage.getItem(LS_ADM)||''}catch(x){return ''}})())+'"><button class="btn danger" data-act="ev-del-ok">Confirmar exclusão</button></div>'+
    '<p class="evbanner" role="alert" hidden></p></div>');
   if(SG.list==null||Date.now()-SG.t>60000)loadSug();
 }
@@ -1649,7 +1761,7 @@ var MU={w:[],timers:[]};
 function isProva(e){return norm(e.type||'')==='prova'}
 function muralList(prova){
   var t=todayKey();
-  return (EV.list||[]).filter(function(e){return (e.dateEnd||e.date)>=t&&isProva(e)===prova})
+  return (EV.list||[]).filter(function(e){return evMine(e)&&(e.dateEnd||e.date)>=t&&isProva(e)===prova})
     .sort(function(a,b){return a.date+(a.time||'')<b.date+(b.time||'')?-1:a.date+(a.time||'')>b.date+(b.time||'')?1:0});
 }
 function muralWhen(e){
@@ -1820,7 +1932,128 @@ function examSheet(id){
    '<button class="btn" data-act="close">Cancelar</button></div>');
 }
 /* Versão: maior = mudança grande; menor = recurso novo; último = correção/ajuste. Atualizar a cada entrega. */
-var APP_VERSION='1.6.0';
+var APP_VERSION='1.7.0';
+
+/* ---------- perfil: nome, foto, turma, período ---------- */
+function pfInit(first){
+  var cp=S.periods.filter(function(p){return p.id===S.currentId})[0];
+  UI.pf={first:first,turma:S.turma||'',per:Math.min(12,perNum(cp)||1),photo:S.photo||'',name:S.name||''};
+}
+function pfChips(){
+  var t=turmaList().map(function(x){return '<button type="button" class="chip tchip" data-act="pf-turma" data-v="'+x+'" aria-pressed="'+(UI.pf.turma===x)+'">'+x+'</button>'}).join('');
+  var n=[1,2,3,4,5,6,7,8,9,10,11,12].map(function(x){return '<button type="button" class="chip tchip" data-act="pf-per" data-v="'+x+'" aria-pressed="'+(UI.pf.per===x)+'">'+x+'º</button>'}).join('');
+  return '<div class="psec"><span class="label">Sua turma'+(UI.pf.first?' (obrigatório)':'')+'</span><div class="fchips" id="pf-turma">'+t+'</div></div>'+
+   '<div class="psec"><span class="label">Período atual</span><div class="fchips" id="pf-per">'+n+'</div></div>';
+}
+function profForm(){
+  var f=UI.pf;
+  return '<div class="prof"><button type="button" class="avbtn" data-act="photo-pick" aria-label="Escolher foto">'+avatarHTML('avatar-lg',f.name,f.photo,'p-av')+'</button>'+
+   '<label class="field" style="flex:1;min-width:0"><span>Seu nome</span><input class="inp" id="p-name" maxlength="30" autocomplete="off" placeholder="Como quer ser chamado" value="'+esc(f.name)+'"></label></div>'+
+   '<div class="row" style="gap:8px"><button type="button" class="btn" style="flex:1" data-act="photo-pick">'+(f.photo?'Trocar foto':'Escolher foto')+'</button>'+(f.photo?'<button type="button" class="btn" data-act="photo-del">Remover</button>':'')+'</div>'+
+   '<p class="note" style="margin:-6px 0 0">A foto fica só neste aparelho (e no backup). Ninguém mais vê.</p>'+
+   '<input type="file" id="p-file" accept="image/*" hidden>'+pfChips();
+}
+function photoFromFile(f,cb){
+  var rd=new FileReader();
+  rd.onload=function(){var im=new Image();im.onload=function(){
+    var m=Math.min(im.width,im.height),c=document.createElement('canvas');c.width=c.height=192;
+    c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,192,192);
+    cb(c.toDataURL('image/jpeg',.82))};im.onerror=function(){cb(null)};im.src=rd.result};
+  rd.onerror=function(){cb(null)};rd.readAsDataURL(f);
+}
+function pfRefresh(){
+  var el=document.getElementById('p-av');
+  if(el){var tmp=document.createElement('div');tmp.innerHTML=avatarHTML('avatar-lg',(document.getElementById('p-name')||{}).value||UI.pf.name,UI.pf.photo,'p-av');el.replaceWith(tmp.firstChild)}
+}
+function pfApply(){
+  var f=UI.pf,nm=(document.getElementById('p-name')||{value:f.name}).value.trim();
+  if(!f.turma){toast('Escolha a sua turma');return false}
+  S.name=nm;S.photo=f.photo||'';S.turma=f.turma;S.profDone=true;
+  var p=ensurePeriod(S,f.per);S.currentId=p.id;S.cur=S.periods.indexOf(p);
+  syncSubjects(S);
+  S.t=Date.now();store.save(S);
+  return true;
+}
+function firstSheet(){
+  pfInit(true);
+  openSheet('<div class="sh-head"><h2>Bem-vindo ao Calcula Nota</h2></div>'+
+   '<p class="note">Conte um pouco sobre você. Isso monta suas matérias e mostra só os eventos da sua turma. Dá para mudar depois no perfil.</p>'+
+   profForm()+'<button class="btn pri wide" data-act="first-save">Começar</button>');
+}
+function loadCfg(cb){
+  var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},15000):0;
+  fetch(ADD_URL+'?acao=config&_='+Date.now(),{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(res){
+    clearTimeout(to);
+    if(!res||!res.ok||!res.turmas)throw 0;
+    if(res.versao>=3)SRV_OK=true;
+    CFG={turmas:res.turmas,materias:res.materias||[],t:Date.now()};
+    try{localStorage.setItem(LS_CFG,JSON.stringify(CFG))}catch(e){}
+    if(syncSubjects(S)){S.t=Date.now();store.save(S);if(!document.getElementById('scrim'))render()}
+    var a=document.getElementById('pf-turma');if(a&&UI.pf)a.innerHTML=pfChips().match(/<div class="fchips" id="pf-turma">([\s\S]*?)<\/div>/)[1];
+    if(cb)cb();
+  }).catch(function(){clearTimeout(to)});
+}
+
+/* ---------- matérias da turma (editor) ---------- */
+function tpLoad(){var t=tplItems(UI.tp.turma,UI.tp.pn);UI.tp.srv=t.srv;UI.tp.items=t.items}
+function tpListHTML(){
+  var it=UI.tp.items;
+  if(!it.length)return '<p class="note" style="text-align:center">Nenhuma matéria. Se salvar assim, volta ao modelo padrão do currículo.</p>';
+  return it.map(function(x,i){
+    return '<div class="tprow"><input class="inp" data-tp="n" data-i="'+i+'" maxlength="80" value="'+esc(x.n)+'" aria-label="Nome da matéria">'+
+     '<div class="row" style="gap:8px;flex-wrap:nowrap"><input class="inp" data-tp="h" data-i="'+i+'" inputmode="numeric" maxlength="3" value="'+x.h+'" style="width:76px;flex:none" aria-label="Horas">'+
+     '<span class="note" style="flex:none">h</span>'+
+     '<button type="button" class="chip tchip" style="flex:1;min-width:0" data-act="tp-type" data-i="'+i+'">'+(x.t==='m'?'Tutoria + LMF':'3 avaliações')+'</button>'+
+     '<button type="button" class="chip" data-act="tp-del" data-i="'+i+'" aria-label="Remover matéria">×</button></div></div>';
+  }).join('');
+}
+function tpSheet(){
+  var cp=S.periods.filter(function(p){return p.id===S.currentId})[0];
+  UI.tp={turma:S.turma||turmaList()[0],pn:Math.min(12,perNum(cp)||1),items:[],srv:false};tpLoad();
+  var saved=sgCode();
+  openSheet('<div class="grab"></div><div class="sh-head"><h2>Matérias da turma</h2><button class="x-btn" data-act="close" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
+   '<p class="note">Todo mundo vê a lista. Quem tem o código da turma (líder ou vice) pode mudar, e a mudança vale para a turma inteira. As notas de quem já lançou ficam guardadas.</p>'+
+   '<div class="agrid"><label class="field"><span>Turma</span><select class="inp" id="tp-turma">'+turmaList().map(function(t){return '<option'+(t===UI.tp.turma?' selected':'')+'>'+t+'</option>'}).join('')+'</select></label>'+
+   '<label class="field"><span>Período</span><select class="inp" id="tp-per">'+[1,2,3,4,5,6,7,8,9,10,11,12].map(function(n){return '<option value="'+n+'"'+(n===UI.tp.pn?' selected':'')+'>'+n+'º período</option>'}).join('')+'</select></label></div>'+
+   '<p class="note" id="tp-src"></p><div class="stack" id="tp-list"></div>'+
+   '<button class="btn wide" data-act="tp-add">+ Adicionar matéria</button>'+
+   '<div class="row" style="gap:8px"><select class="inp" id="tp-from" style="flex:1" aria-label="Copiar de outra turma"></select><button class="btn" data-act="tp-copy">Copiar modelo</button></div>'+
+   '<label class="field"><span>Código da turma ou do administrador</span><input class="inp" id="tp-code" type="password" autocomplete="off" value="'+esc(saved)+'" placeholder="Só para salvar mudanças"></label>'+
+   '<p class="evbanner" id="tp-err" role="alert" hidden></p>'+
+   '<div class="row" style="gap:8px"><button class="btn pri" style="flex:1" data-act="tp-save">Salvar para a turma</button><button class="btn" data-act="close">Fechar</button></div>',
+   function(){tpPaint();loadCfg(function(){if(UI.tp){tpLoad();tpPaint();var tt=document.getElementById('tp-turma');if(tt)tt.innerHTML=turmaList().map(function(t){return '<option'+(t===UI.tp.turma?' selected':'')+'>'+t+'</option>'}).join('')}})});
+}
+function tpPaint(){
+  var l=document.getElementById('tp-list');if(!l||!UI.tp)return;
+  l.innerHTML=tpListHTML();
+  var src=document.getElementById('tp-src');
+  if(src)src.textContent=UI.tp.srv?'Modelo definido pelos líderes da '+UI.tp.turma+'.':'Modelo padrão do currículo (SIGAA). Ao salvar, vira o modelo da '+UI.tp.turma+'.';
+  var f=document.getElementById('tp-from');
+  if(f)f.innerHTML='<option value="">Copiar de outra turma…</option>'+turmaList().filter(function(t){return t!==UI.tp.turma}).map(function(t){return '<option>'+t+'</option>'}).join('');
+}
+function tpSave(){
+  var err=document.getElementById('tp-err'),btn=document.querySelector('[data-act="tp-save"]'),code=document.getElementById('tp-code').value.trim();
+  err.hidden=true;
+  var bad=function(m){err.textContent=m;err.hidden=false;btn.disabled=false;btn.textContent='Salvar para a turma'};
+  if(!code)return bad('Digite o código da turma.');
+  var items=UI.tp.items.filter(function(x){return String(x.n).trim()});
+  btn.disabled=true;btn.textContent='Salvando…';
+  srvCheck(function(){
+    var ctl=typeof AbortController!=='undefined'?new AbortController():null,to=ctl?setTimeout(function(){ctl.abort()},25000):0;
+    fetch(ADD_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl?ctl.signal:undefined,
+      body:JSON.stringify({acao:'materias',codigo:code,turma:UI.tp.turma,periodo:UI.tp.pn,itens:items.map(function(x){return {chave:x.k,nome:x.n,horas:x.h,tipo:x.t,tf:x.tf,lf:x.lf}})})})
+    .then(function(r){return r.json()}).then(function(res){
+      clearTimeout(to);
+      if(!res||!res.ok)return bad((res&&res.erro)||'Não foi aceito.');
+      var tm=UI.tp.turma,pn=UI.tp.pn;
+      CFG.materias=(CFG.materias||[]).filter(function(r){return !(r.turma===tm&&r.periodo===pn)}).concat((res.itens||[]).map(function(x){return {turma:tm,periodo:pn,chave:x.chave,nome:x.nome,horas:x.horas,tipo:x.tipo,tf:x.tf,lf:x.lf}}));
+      if(!CFG.turmas)CFG.turmas=turmaList();
+      try{localStorage.setItem(LS_CFG,JSON.stringify(CFG))}catch(e){}
+      if(tm===S.turma&&syncSubjects(S)){S.t=Date.now();store.save(S)}
+      closeSheet();toast('Matérias salvas para a '+tm);
+    }).catch(function(){clearTimeout(to);bad(window.claude&&window.claude.use?'Esta prévia não acessa a planilha. Use o app pelo link do GitHub.':'Não consegui confirmar. Abra de novo a lista e confira antes de tentar outra vez.')});
+  },bad);
+}
 function profileSheet(){
   var th=document.documentElement.getAttribute('data-theme')||'auto';
   var svg=function(d){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>'};
@@ -1841,10 +2074,11 @@ function profileSheet(){
     return '<div class="grow"><span>'+esc(p.name)+'</span>'+(p.id===S.currentId?'<span class="tag ok">Atual</span>':'')+'</div>';
   }).join('');
   var cloud=store.mode==='cloud';
+  pfInit(false);
   openSheet('<div class="grab"></div>'+
    '<div class="sh-head"><h2>Perfil e dados</h2><button class="x-btn" data-act="close" aria-label="Fechar">'+I.x+'</button></div>'+
-   '<div class="prof"><span class="avatar-lg" id="p-av" aria-hidden="true">'+esc((S.name||'?').trim().charAt(0))+'</span>'+
-     '<label class="field" style="flex:1;min-width:0"><span>Seu nome</span><input class="inp" id="p-name" maxlength="30" autocomplete="off" value="'+esc(S.name)+'"></label></div>'+
+   profForm()+
+   '<button class="rowbtn" data-act="tpl-open" style="margin:0"><span class="ri">'+I.flag+'</span><span class="rt"><b>Matérias da turma</b><small>Ver ou editar as matérias de cada período</small></span></button>'+
    '<div class="psec"><span class="label">Aparência</span><div class="segc" role="group" aria-label="Tema">'+seg+'</div></div>'+
    '<div class="psec"><span class="label">Períodos</span><div class="group">'+per+
      '<button class="rowbtn" data-act="period-new"><span class="ri">'+I.plus+'</span><span class="rt"><b>Novo período</b><small>Começa sem módulos</small></span></button>'+
@@ -1896,7 +2130,7 @@ function setTheme(v){
 var delT=null;
 document.addEventListener('click',function(ev){
   var t=ev.target.closest('[data-act],[data-t]');
-  if(!t){if(ev.target.id==='scrim')closeSheet();return}
+  if(!t){if(ev.target.id==='scrim'&&!(UI.pf&&UI.pf.first))closeSheet();return}
   if(t.hasAttribute('data-t')&&t.classList.contains('tab')){UI.tab=t.getAttribute('data-t');render();window.scrollTo(0,0);if(UI.tab==='evt'&&(SG.list==null||Date.now()-SG.t>60000))loadSug();if(UI.tab==='evt'&&(EV.err||!EV.list||Date.now()-EV.t>300000))loadEvents();return}
   var a=t.getAttribute('data-act');
   if(a==='pprev'){if(S.cur>0){S.cur--;commit()}}
@@ -1907,18 +2141,27 @@ document.addEventListener('click',function(ev){
   else if(a==='ev-fopen'){UI.evFo=!UI.evFo;render()}
   else if(a==='ev-ffav'){UI.evFav=!UI.evFav;render()}
   else if(a==='ev-ftype'){var tn=t.getAttribute('data-v');if(!UI.evTypes)UI.evTypes={};if(UI.evTypes[tn])delete UI.evTypes[tn];else UI.evTypes[tn]=1;render()}
-  else if(a==='ev-fclear'){UI.evFav=false;UI.evTypes={};render()}
+  else if(a==='ev-fall'){UI.evAll=!UI.evAll;render()}
+  else if(a==='ev-fclear'){UI.evFav=false;UI.evAll=false;UI.evTypes={};render()}
   else if(a==='ev-mnav')navMonth(+t.getAttribute('data-n'));
   else if(a==='ev-wnav')navWeek(+t.getAttribute('data-n'),false);
   else if(a==='ad-type'||a==='ad-status'){
     var hid=document.getElementById(a==='ad-type'?'a-type':'a-status');if(hid)hid.value=t.getAttribute('data-v');
     document.querySelectorAll('[data-act="'+a+'"]').forEach(function(b){b.setAttribute('aria-pressed',String(b===t))});
   }
+  else if(a==='ad-turma'){
+    var tv=t.getAttribute('data-v'),hv=document.getElementById('a-turmas'),cur=(hv.value&&hv.value!=='todas')?hv.value.split(', '):[];
+    if(tv==='todas')cur=[];else{var ix=cur.indexOf(tv);if(ix>=0)cur.splice(ix,1);else cur.push(tv)}
+    cur.sort(function(a,b){return +a.slice(1)-+b.slice(1)});
+    hv.value=cur.length?cur.join(', '):'todas';
+    document.querySelectorAll('[data-act="ad-turma"]').forEach(function(b){var v=b.getAttribute('data-v');b.setAttribute('aria-pressed',String(v==='todas'?!cur.length:cur.indexOf(v)>=0))});
+  }
   else if(a==='ev-add')evAddSheet();
   else if(a==='ev-edit'){var ee=evById(t.getAttribute('data-id'));if(ee)evAddSheet(ee)}
   else if(a==='sg-open')sgSheet();
   else if(a==='ev-del-ask'){var dc=t.closest('.sgc');dc.querySelector('.sgcode').hidden=false;t.hidden=true}
   else if(a==='ev-del-ok')evDelete(t);
+  else if(a==='sg-load'){var sc=document.getElementById('sg-code').value.trim();if(!sc)return;SG.code=sc;var sr=document.getElementById('sg-rem');try{if(sr&&sr.checked)localStorage.setItem(LS_ADM,sc)}catch(e){}SG.need=false;SG.list=null;sgPaint();loadSug()}
   else if(a==='sg-ask')sgAct(t,'ask');
   else if(a==='sg-ok')sgAct(t,'ok');
   else if(a==='ev-send')evSend();
@@ -1935,6 +2178,19 @@ document.addEventListener('click',function(ev){
     if(UI.evFav&&!on&&!document.querySelector('.sheet'))render();
   }
   else if(a==='profile')profileSheet();
+  else if(a==='pf-turma'||a==='pf-per'){
+    var pv=t.getAttribute('data-v');if(a==='pf-turma')UI.pf.turma=pv;else UI.pf.per=+pv;
+    document.querySelectorAll('[data-act="'+a+'"]').forEach(function(b){b.setAttribute('aria-pressed',String(b===t))});
+  }
+  else if(a==='photo-pick'){var pf=document.getElementById('p-file');if(pf)pf.click()}
+  else if(a==='photo-del'){UI.pf.photo='';var nmv=document.getElementById('p-name');if(nmv)UI.pf.name=nmv.value;var sh0=document.querySelector('.sheet');if(sh0){var tp0=sh0.querySelector('[data-act="photo-del"]');if(tp0)tp0.remove()}pfRefresh()}
+  else if(a==='first-save'){if(pfApply()){UI.pf=null;closeSheet();toast('Tudo pronto')}}
+  else if(a==='tpl-open')tpSheet();
+  else if(a==='tp-add'){UI.tp.items.push({k:uid(),n:'Nova matéria',h:75,t:'m',tf:4,lf:4,al:[]});tpPaint()}
+  else if(a==='tp-del'){UI.tp.items.splice(+t.getAttribute('data-i'),1);tpPaint()}
+  else if(a==='tp-type'){var tx=UI.tp.items[+t.getAttribute('data-i')];tx.t=tx.t==='m'?'a':'m';tpPaint()}
+  else if(a==='tp-copy'){var fr=document.getElementById('tp-from').value;if(!fr)return;UI.tp.items=tplItems(fr,UI.tp.pn).items.map(cloneItem);tpPaint();toast('Modelo copiado da '+fr+'. Confira e salve.')}
+  else if(a==='tp-save')tpSave();
   else if(a==='close')closeSheet();
   else if(a==='toggle'){var m=t.getAttribute('data-m');UI.open[m]=!UI.open[m];render()}
   else if(a==='goto-mod'){var id=t.getAttribute('data-m');UI.open[id]=true;UI.tab='mod';render();var el=document.getElementById('m-'+id);if(el)el.scrollIntoView({block:'start'})}
@@ -1984,7 +2240,7 @@ document.addEventListener('click',function(ev){
   }
   else if(a==='exam-del'){var id4=t.getAttribute('data-id');S.exams=S.exams.filter(function(x){return x.id!==id4});store.save(S);closeSheet()}
   else if(a==='theme'){var tv=t.getAttribute('data-v');setTheme(tv);document.querySelectorAll('.segc button').forEach(function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-v')===tv))})}
-  else if(a==='profile-save'){var n=document.getElementById('p-name').value.trim();if(n)S.name=n;store.save(S);closeSheet()}
+  else if(a==='profile-save'){if(UI.pf&&pfApply()){UI.pf=null;closeSheet()}}
   else if(a==='period-new')periodSheet();
   else if(a==='period-save'){
     var nm=document.getElementById('n-name').value.trim()||'Novo período';
@@ -2026,8 +2282,17 @@ document.addEventListener('change',function(ev){
     var v=parseNum(el.value);
     if(v===undefined){el.value=r.o[r.k]==null?'':fmt(r.o[r.k]);toast('Digite uma nota de 0 a 10');return}
     r.o[r.k]=v;commit();
+  }else if(el.id==='p-file'){
+    var ff=el.files&&el.files[0];if(!ff)return;
+    photoFromFile(ff,function(d){if(!d){toast('Não consegui ler essa imagem');return}UI.pf.photo=d;var nv=document.getElementById('p-name');if(nv)UI.pf.name=nv.value;pfRefresh()});
+  }else if(el.id==='tp-turma'||el.id==='tp-per'){
+    UI.tp.turma=document.getElementById('tp-turma').value;UI.tp.pn=+document.getElementById('tp-per').value;tpLoad();tpPaint();
+  }else if(el.getAttribute&&el.getAttribute('data-tp')){
+    var ti=UI.tp.items[+el.getAttribute('data-i')];if(!ti)return;
+    if(el.getAttribute('data-tp')==='n')ti.n=el.value.trim();
+    else{var hv2=parseInt(el.value,10);if(hv2>0&&hv2<1000){ti.h=hv2;ti.t=hv2===75?'m':'a'}tpPaint()}
   }else if(el.id==='p-name'){
-    var nn=el.value.trim();if(nn){S.name=nn;store.save(S)}
+    if(UI.pf)UI.pf.name=el.value.trim();
   }else if(el.hasAttribute&&el.hasAttribute('data-ch')){
     var idc=el.getAttribute('data-ch'),pv=parseFloat(String(el.value).replace(',','.'));
     curPeriod().modules.forEach(function(m){if(m.id===idc){if(pv>0&&pv<=9999)m.ch=pv;el.value=fmt(chOf(m))}});
@@ -2039,10 +2304,10 @@ document.addEventListener('change',function(ev){
   }
 });
 document.addEventListener('input',function(ev){
-  if(ev.target.id==='p-name'){var av=document.getElementById('p-av');if(av)av.textContent=(ev.target.value.trim().charAt(0)||'?')}
+  if(ev.target.id==='p-name'){var av=document.getElementById('p-av');if(av&&!(UI.pf&&UI.pf.photo))av.textContent=(ev.target.value.trim().charAt(0).toUpperCase()||'?')}
 });
 document.addEventListener('keydown',function(ev){
-  if(ev.key==='Escape'&&document.getElementById('scrim'))closeSheet();
+  if(ev.key==='Escape'&&document.getElementById('scrim')&&!(UI.pf&&UI.pf.first))closeSheet();
   if(ev.key==='Enter'&&ev.target.classList&&(ev.target.classList.contains('num')||ev.target.classList.contains('snum')))ev.target.blur();
   if(ev.key==='Tab'){
     var sh=document.querySelector('.sheet');if(!sh)return;
@@ -2057,11 +2322,13 @@ document.addEventListener('keydown',function(ev){
 try{var th=localStorage.getItem(LS_THEME);if(th&&th!=='auto')document.documentElement.setAttribute('data-theme',th)}catch(e){}
 render();
 evInit();
+loadCfg();
+if(!S.profDone)firstSheet();
 store.initCloud(function(remote){
   var local=S;
   if(remote&&validState(remote)){
     remote=migrate(remote);
-    if((remote.t||0)>=(local.t||0)){S=remote;store.writeLocal(S);render()}
+    if((remote.t||0)>=(local.t||0)){S=remote;store.writeLocal(S);if(S.profDone&&UI.pf&&UI.pf.first){UI.pf=null;document.getElementById('layer').innerHTML=''}render()}
     else store.save(local);
   }else if(local.t){store.save(local)}
   paintFoot();
